@@ -1,0 +1,17 @@
+{
+  "name": "tavolo-verde-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tavolo Verde come app Android, con gioco tra telefoni via Bluetooth",
+  "scripts": {
+    "web": "node -e \"require('fs').mkdirSync('www',{recursive:true});require('fs').copyFileSync('../index.html','www/index.html')\"",
+    "sync": "npm run web && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}

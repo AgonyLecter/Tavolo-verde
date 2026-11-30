@@ -75,6 +75,8 @@ p{margin:.3em 0}.note{color:var(--soft);font-size:15px}.hint{color:var(--soft);f
 textarea.code{font:12px ui-monospace,monospace;margin:6px 0}
 .paste{display:flex;gap:8px;margin:10px 0}.paste textarea{flex:1;font-size:14px;min-height:46px}
 .wait{color:var(--gold);font-weight:600;animation:pulse 1.6s infinite}
+.bt{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.18);color:var(--soft);font-size:15px}.bt.on{color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(232,185,49,.5)}.bt.off p{margin:0 0 8px}
+.tables{list-style:none;margin:8px 0 10px;padding:0;display:grid;gap:8px}.tables .btn{width:100%;justify-content:flex-start}
 @keyframes pulse{50%{opacity:.5}}
 /* modale */
 #modal{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:grid;place-items:end center;padding:12px}
@@ -688,7 +690,7 @@ const NET = (() => {
   }
   // host: crea un invito per un posto
   async function createInvite(tag) {
-    const pc = new RTCPeerConnection(ICE), peer = { pc, tag };
+    const pc = new RTCPeerConnection(ICE), peer = { pc, tag, close: () => pc.close() };
     wire(pc.createDataChannel('tavolo', { ordered: true }), peer);
     pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) peer.onclose && peer.onclose(); };
     await pc.setLocalDescription(await pc.createOffer()); await gather(pc);
@@ -699,7 +701,7 @@ const NET = (() => {
   // ospite: risponde a un invito
   async function answerInvite(code) {
     const u = unpack(code); if (u.kind !== 'O') throw new Error('Questa è una risposta, serve l\'invito dell\'host');
-    const pc = new RTCPeerConnection(ICE), peer = { pc, tag: u.tag };
+    const pc = new RTCPeerConnection(ICE), peer = { pc, tag: u.tag, close: () => pc.close() };
     pc.ondatachannel = e => { wire(e.channel, peer); if (e.channel.readyState === 'open') peer.onopen && peer.onopen(); };
     peer.send = () => { };
     pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) peer.onclose && peer.onclose(); };
@@ -711,6 +713,31 @@ const NET = (() => {
   return { createInvite, answerInvite, pack, unpack };
 })();
 if (typeof module !== 'undefined') module.exports = NET;
+
+/* ===== Bluetooth LE: solo nell'app Android (plugin nativo TavoloBle) ===== */
+const BT = (() => {
+  const C = typeof window !== 'undefined' && window.Capacitor;
+  const P = C && C.isNativePlatform && C.isNativePlatform() ? (C.registerPlugin ? C.registerPlugin('TavoloBle') : C.Plugins && C.Plugins.TavoloBle) : null;
+  if (!P) return null;
+  const peers = new Map(); let hostPeer = null;
+  const mk = id => ({ id, bt: true, send: o => P.send({ id, data: JSON.stringify(o) }).catch(() => { }), close: () => (id === 'host' ? P.disconnect() : P.kick({ id })).catch(() => { }) });
+  P.addListener('message', e => { const p = e.id === 'host' ? hostPeer : peers.get(e.id); if (!p || !p.onmsg) return; try { p.onmsg(JSON.parse(e.data)); } catch (err) { console.warn(err); } });
+  P.addListener('peerJoin', e => { const p = mk(e.id); peers.set(e.id, p); api.onpeer && api.onpeer(p); });
+  P.addListener('peerLeave', e => { const p = peers.get(e.id); peers.delete(e.id); p && p.onclose && p.onclose(); });
+  P.addListener('disconnected', () => { const p = hostPeer; hostPeer = null; p && p.onclose && p.onclose(); });
+  P.addListener('hostFound', e => api.onfound && api.onfound(e));
+  P.addListener('scanError', () => api.onfound && api.onfound(null));
+  const api = {
+    host: name => P.startHost({ name }),
+    visible: v => P.setVisible({ visible: v }).catch(() => { }),
+    stopHost: () => { peers.clear(); return P.stopHost().catch(() => { }); },
+    scan: () => P.startScan(),
+    stopScan: () => P.stopScan().catch(() => { }),
+    async connect(address) { hostPeer = null; await P.connect({ address }); hostPeer = mk('host'); return hostPeer; },
+    onpeer: null, onfound: null
+  };
+  return api;
+})();
 
 /* ===== Disegno carte (SVG) ===== */
 const CARDS = (() => {
@@ -853,10 +880,13 @@ async function acceptAnswer(code) {
 function hostMsg(peer, m) {
   if (m.t === 'hello') {
     if (H.guests.some(g => g.peer === peer)) return;
-    if (H.st) { peer.send({ t: 'err', msg: 'Partita già iniziata' }); return; }
+    if (H.st) { peer.send({ t: 'err', msg: 'Partita già iniziata' }); setTimeout(() => peer.close(), 400); return; }
+    const counts = L.GAMES[H.game].counts;
+    if (H.guests.length + 2 > Math.max(...counts)) { peer.send({ t: 'err', msg: 'Tavolo pieno' }); setTimeout(() => peer.close(), 400); return; }
     H.guests.push({ peer, name: String(m.name || 'Ospite').slice(0, 16), seat: null });
-    if (H.guests.length + 1 > H.n) H.n = H.guests.length + 1;
-    H.pending = null; closeModal(); toast(m.name + ' si è seduto al tavolo'); broadcastLobby(); render();
+    if (H.guests.length + 1 > H.n) H.n = counts.find(c => c >= H.guests.length + 1);
+    if (H.pending === peer) { H.pending = null; closeModal(); }
+    toast(m.name + ' si è seduto al tavolo'); broadcastLobby(); render();
   } else if (m.t === 'act') {
     const g = H.guests.find(x => x.peer === peer);
     if (H.st && g && g.seat != null) hostAct(g.seat, m.a);
@@ -873,7 +903,7 @@ function startGame() {
   const s = seats();
   H.guests.forEach((g, i) => g.seat = i + 1);
   H.st = L.GAMES[H.game].init(s.map(x => ({ name: x.name, bot: x.kind === 'bot' })));
-  sel = []; screen = 'game'; hostUpdate();
+  sel = []; screen = 'game'; if (BT && H.bt === 'on') BT.visible(false); hostUpdate();
 }
 function hostUpdate() {
   const st = H.st; if (!st) return;
@@ -900,13 +930,56 @@ function hostAct(seat, a) {
   if (err) { if (seat === 0) toast(err); else { const g = H.guests.find(x => x.seat === seat); g && g.peer.send({ t: 'err', msg: err }); } return; }
   hostUpdate();
 }
-function backToLobby() { clearTimeout(H.timer); H.st = null; VIEW = null; H.guests.forEach(g => g.seat = null); screen = 'lobby'; broadcastLobby(); render(); }
+function backToLobby() { clearTimeout(H.timer); H.st = null; VIEW = null; H.guests.forEach(g => g.seat = null); screen = 'lobby'; if (BT && H.bt === 'on') BT.visible(true); broadcastLobby(); render(); }
+
+/* ---------- Bluetooth: host ---------- */
+function btHost() {
+  if (!BT) return;
+  H.bt = 'starting'; H.btErr = '';
+  BT.onpeer = peer => {
+    if (role !== 'host') return peer.close();
+    peer.onmsg = m => hostMsg(peer, m);
+    peer.onclose = () => hostLost(peer);
+  };
+  BT.host(ME.name).then(() => { if (role !== 'host') return; H.bt = 'on'; if (H.st) BT.visible(false); if (screen === 'lobby') render(); })
+    .catch(e => { if (role !== 'host') return; H.bt = 'off'; H.btErr = e.message || 'Bluetooth non disponibile'; if (screen === 'lobby') render(); });
+}
+
+/* ---------- Bluetooth: ospite ---------- */
+function btScan() {
+  if (!BT) return;
+  GU.found = []; GU.btErr = ''; GU.bt = 'starting';
+  BT.onfound = h => {
+    if (role !== 'guest' || screen !== 'join' || GU.step !== 'scan') return;
+    if (!h) { GU.btErr = 'La ricerca Bluetooth si è fermata: tocca Cerca di nuovo.'; GU.bt = 'off'; return render(); }
+    const i = GU.found.findIndex(x => x.address === h.address);
+    if (i < 0) { GU.found.push(h); render(); } else if (GU.found[i].name !== h.name) { GU.found[i] = h; render(); }
+  };
+  BT.scan().then(() => { GU.bt = 'on'; if (screen === 'join') render(); }).catch(e => { GU.bt = 'off'; GU.btErr = e.message || 'Bluetooth non disponibile'; if (screen === 'join') render(); });
+}
+async function btJoin(i) {
+  const h = GU.found[+i]; if (!h) return;
+  BT.stopScan();
+  modal(`<h3>Mi siedo al tavolo di ${esc(h.name)}…</h3><p class="note">Tieni i due telefoni vicini.</p>`);
+  try {
+    const peer = await BT.connect(h.address);
+    if (role !== 'guest') return peer.close();
+    GU.peer = peer; peer.onmsg = guestMsg; peer.onclose = guestLost;
+    closeModal(); GU.step = 'connected'; render();
+    peer.send({ t: 'hello', name: ME.name });
+  } catch (e) {
+    if (role !== 'guest') return;
+    modal(`<h3>Non mi collego</h3><p class="note">${esc(e.message || 'Connessione non riuscita')}</p><button class="btn" data-act="close">Ok</button>`);
+    btScan();
+  }
+}
 function leave() {
   clearTimeout(H.timer);
-  H.guests.forEach(g => { g.peer.send({ t: 'bye' }); setTimeout(() => g.peer.pc.close(), 300); });
-  if (H.pending) H.pending.pc.close();
-  if (GU.peer) { GU.peer.onclose = null; GU.peer.pc.close(); }
-  Object.assign(H, { guests: [], st: null, pending: null }); Object.assign(GU, { peer: null, lobby: null, step: 'scan' });
+  H.guests.forEach(g => { g.peer.send({ t: 'bye' }); setTimeout(() => g.peer.close(), 300); });
+  if (H.pending) H.pending.close();
+  if (GU.peer) { GU.peer.onclose = null; GU.peer.close(); }
+  if (BT) { BT.onpeer = null; BT.onfound = null; BT.stopScan(); if (H.bt) setTimeout(() => BT.stopHost(), 400); }
+  Object.assign(H, { guests: [], st: null, pending: null, bt: null, btErr: '' }); Object.assign(GU, { peer: null, lobby: null, step: 'scan', found: [], btErr: '' });
   VIEW = null; role = null; screen = 'home'; closeModal(); render();
 }
 
@@ -917,10 +990,11 @@ async function gotOffer(code) {
     const peer = await NET.answerInvite(code); GU.peer = peer;
     peer.onopen = () => { peer.send({ t: 'hello', name: ME.name }); GU.step = 'connected'; render(); };
     peer.onmsg = guestMsg;
-    peer.onclose = () => { if (role === 'guest') { modal(`<h3>Collegamento perso</h3><p class="note">Il telefono dell'host non risponde più.</p><button class="btn" data-act="leave">Torna all'inizio</button>`); role = null; } };
+    peer.onclose = guestLost;
     GU.step = 'answer'; closeModal(); render();
   } catch (e) { closeModal(); toast(e.message || 'Codice non valido'); }
 }
+function guestLost() { if (role === 'guest') { modal(`<h3>Collegamento perso</h3><p class="note">Il telefono dell'host non risponde più.</p><button class="btn" data-act="leave">Torna all'inizio</button>`); role = null; } }
 function guestMsg(m) {
   if (m.t === 'lobby') { GU.lobby = m; VIEW = null; screen = 'globby'; render(); }
   else if (m.t === 'view') { const was = VIEW; VIEW = m.v; screen = 'game'; if (!was || was.game !== VIEW.game) sel = []; render(); }
@@ -941,7 +1015,7 @@ function home() {
   return `<main class="home">
   <section class="hero">
     <div class="heroArt">${fan([{ id: 'D1', s: 'D', r: 1 }, { id: 'C10', s: 'C', r: 10 }, { id: 'D7', s: 'D', r: 7 }, { id: 'J_0a', s: 'J', r: 0 }, { id: 'S1_0', s: 'S', r: 1 }])}</div>
-    <h1>Tavolo Verde</h1><p class="sub">Scala 40, Scopa e Briscola tra telefoni vicini. Ci si collega con un QR, senza account e senza server.</p>
+    <h1>Tavolo Verde</h1><p class="sub">${BT ? 'Scala 40, Scopa e Briscola tra telefoni vicini, via Bluetooth. Senza account e senza internet.' : 'Scala 40, Scopa e Briscola tra telefoni vicini. Ci si collega con un QR, senza account e senza server.'}</p>
   </section>
   <section class="panel">
     <label class="field"><span>Il tuo nome</span><input id="nameIn" maxlength="16" value="${esc(ME.name)}" placeholder="Come ti chiamano al bar?" autocomplete="nickname"></label>
@@ -949,7 +1023,12 @@ function home() {
     <p class="note">Chi crea il tavolo sceglie il gioco e invita gli altri. I posti vuoti li prendono i bot: puoi anche giocare da solo.</p>
   </section>
   <section class="games">${Object.entries(INFO).map(([k, g]) => `<article class="gtile">${fan(g.c)}<div><h3>${g.t}</h3><p>${g.d}</p><small>${L.GAMES[k].counts.join(', ')} giocatori</small></div></article>`).join('')}</section>
-  <details class="how"><summary>Come funziona il collegamento</summary><ol>
+  ${BT ? `<details class="how"><summary>Come funziona il collegamento</summary><ol>
+    <li>Accendete il Bluetooth su tutti i telefoni: internet e Wi-Fi non servono.</li>
+    <li>Uno tocca <b>Crea un tavolo</b>: il tavolo diventa visibile ai telefoni vicini.</li>
+    <li>Gli altri toccano <b>Unisciti</b> e scelgono il tavolo dall'elenco. Fatto.</li>
+    <li>Restate entro una decina di metri. Chi non ha l'app può ancora entrare col QR (<b>Invita con QR</b>).</li></ol></details>` : ''}
+  <details class="how" ${BT ? 'hidden' : ''}><summary>Come funziona il collegamento</summary><ol>
     <li>Mettete i telefoni sulla stessa Wi-Fi, oppure attivate l'hotspot su uno e collegateci gli altri: internet non serve.</li>
     <li>L'host tocca <b>Invita amico</b> e mostra il QR; l'amico tocca <b>Unisciti</b> e lo inquadra.</li>
     <li>L'amico mostra il QR di risposta e l'host lo inquadra. Fatto: siete collegati direttamente.</li>
@@ -964,14 +1043,29 @@ function lobby() {
   <h2>Giocatori</h2><div class="seg">${counts.map(c => `<button class="${c === H.n ? 'on' : ''}" data-act="n:${c}">${c}</button>`).join('')}</div>
   ${H.n === 4 && H.game !== 'scala40' ? '<p class="note">In 4 si gioca a coppie: tu in coppia con chi ti siede di fronte (posto 3).</p>' : ''}
   <ul class="seats">${s.map((x, i) => `<li class="${x.kind}"><span class="num">${i + 1}</span><b>${esc(x.name)}</b><small>${x.kind === 'host' ? 'tu' : x.kind === 'guest' ? 'collegato' : 'bot'}</small></li>`).join('')}</ul>
-  <div class="cta"><button class="btn alt" data-act="invite">Invita amico</button><button class="btn" data-act="start">Inizia partita</button></div></section></main>`;
+  ${btLobbyNote()}
+  <div class="cta"><button class="btn alt" data-act="invite">${BT ? 'Invita con QR' : 'Invita amico'}</button><button class="btn" data-act="start">Inizia partita</button></div></section></main>`;
+}
+function btLobbyNote() {
+  if (!BT) return '';
+  if (H.bt === 'on') return `<p class="bt on">📡 Tavolo visibile via Bluetooth. Gli amici vicini aprono l'app, toccano <b>Unisciti</b> e scelgono «${esc(ME.name)}».</p>`;
+  if (H.bt === 'off') return `<div class="bt off"><p>${esc(H.btErr)}</p><button class="btn small ghost" data-act="bthost">Riprova Bluetooth</button></div>`;
+  return `<p class="bt">Accendo il Bluetooth…</p>`;
 }
 function join() {
   let body;
-  if (GU.step === 'scan') body = `<h2>1 · Inquadra l'invito</h2><p class="note">Chiedi all'host di toccare <b>Invita amico</b> e inquadra il suo QR.</p><button class="btn big" data-act="scanoffer">Scansiona l'invito</button>${pasteBlock('pasteoffer', "oppure incolla il codice dell'invito")}`;
+  if (GU.step === 'scan' && BT) body = btJoinList() + `<details class="manual"><summary>Ti hanno mandato un QR?</summary><h2>Inquadra l'invito</h2><p class="note">Chiedi all'host di toccare <b>Invita con QR</b> e inquadra il suo codice.</p><button class="btn big" data-act="scanoffer">Scansiona l'invito</button>${pasteBlock('pasteoffer', "oppure incolla il codice dell'invito")}</details>`;
+  else if (GU.step === 'scan') body = `<h2>1 · Inquadra l'invito</h2><p class="note">Chiedi all'host di toccare <b>Invita amico</b> e inquadra il suo QR.</p><button class="btn big" data-act="scanoffer">Scansiona l'invito</button>${pasteBlock('pasteoffer', "oppure incolla il codice dell'invito")}`;
   else if (GU.step === 'answer') body = `<h2>2 · Fai scansionare la risposta</h2><p class="note">Mostra questo QR all'host: lui tocca <b>Scansiona risposta</b>.</p>${codeBlock(GU.peer.code)}<p class="wait">In attesa dell'host…</p>`;
   else body = `<h2>Collegato!</h2><p class="wait">Aspetto i dati del tavolo…</p>`;
   return `<main class="lobby"><header class="bar"><button class="icon" data-act="leave" aria-label="Esci">✕</button><b>Unisciti</b><span></span></header><section class="panel">${body}</section></main>`;
+}
+function btJoinList() {
+  const f = GU.found || [];
+  const list = f.length ? `<ul class="tables">${f.map((h, i) => `<li><button class="btn big" data-act="btjoin:${i}">🃏 ${esc(h.name)}</button></li>`).join('')}</ul>` : '';
+  const state = GU.bt === 'off' ? `<p class="note">${esc(GU.btErr)}</p><button class="btn ghost" data-act="btscan">Cerca di nuovo</button>`
+    : `<p class="wait">${f.length ? 'Tocca il tavolo a cui sederti.' : "Cerco tavoli vicini… chiedi all'host di toccare <b>Crea un tavolo</b>."}</p>`;
+  return `<h2>Tavoli vicini</h2>${list}${state}`;
 }
 function globby() {
   const l = GU.lobby;
@@ -1111,13 +1205,16 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
   const [a, arg] = b.dataset.act.split(':'), v = VIEW;
   switch (a) {
-    case 'host': if (!needName()) return; role = 'host'; screen = 'lobby'; if (!L.GAMES[H.game]) H.game = 'briscola'; setGame(H.game); break;
-    case 'join': if (!needName()) return; role = 'guest'; GU.step = 'scan'; screen = 'join'; render(); break;
+    case 'host': if (!needName()) return; role = 'host'; screen = 'lobby'; if (!L.GAMES[H.game]) H.game = 'briscola'; setGame(H.game); btHost(); break;
+    case 'join': if (!needName()) return; role = 'guest'; GU.step = 'scan'; screen = 'join'; btScan(); render(); break;
+    case 'bthost': btHost(); render(); break;
+    case 'btscan': btScan(); render(); break;
+    case 'btjoin': btJoin(arg); break;
     case 'game': setGame(arg); break;
     case 'n': setN(+arg); break;
     case 'invite': invite(); break;
     case 'start': startGame(); break;
-    case 'close': if (SCAN_BACK) { const k = SCAN_BACK; SCAN_BACK = null; if (scanStop) scanStop(); modal(k); return; } closeModal(); if (H.pending && !H.guests.some(g => g.peer === H.pending)) { H.pending.pc.close(); H.pending = null; } break;
+    case 'close': if (SCAN_BACK) { const k = SCAN_BACK; SCAN_BACK = null; if (scanStop) scanStop(); modal(k); return; } closeModal(); if (H.pending && !H.guests.some(g => g.peer === H.pending)) { H.pending.close(); H.pending = null; } break;
     case 'copy': copy((document.querySelector('textarea.code') || {}).value || ''); break;
     case 'scananswer': { const keep = $('#modal .sheet').innerHTML; scan(code => { acceptAnswer(code); }, 'Inquadra la risposta'); SCAN_BACK = keep; break; }
     case 'pasteanswer': { const c = ($('#pasteIn') || {}).value || ''; if (c.trim()) acceptAnswer(c.trim()); break; }

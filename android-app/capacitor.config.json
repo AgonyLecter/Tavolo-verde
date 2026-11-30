@@ -1,0 +1,6 @@
+{
+  "appId": "it.tavoloverde.app",
+  "appName": "Tavolo Verde",
+  "webDir": "www",
+  "android": { "backgroundColor": "#14482f" }
+}
