@@ -4,7 +4,7 @@
   "private": true,
   "description": "Tavolo Verde come app Android, con gioco tra telefoni via Bluetooth",
   "scripts": {
-    "web": "node -e \"require('fs').mkdirSync('www',{recursive:true});require('fs').copyFileSync('../index.html','www/index.html')\"",
+    "web": "node copy-web.js",
     "sync": "npm run web && npx cap sync android"
   },
   "dependencies": {
