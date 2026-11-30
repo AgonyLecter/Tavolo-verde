@@ -32,7 +32,7 @@ p{margin:.3em 0}.note{color:var(--soft);font-size:14px}.hint{color:var(--soft);f
 .btn.big{min-height:56px;font-size:18px;flex:1;border-radius:40px}.btn.small{min-height:40px;font-size:14px;padding:0 14px;border-radius:12px}
 .btn:disabled{opacity:.4;pointer-events:none}
 .btn:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.icon{min-height:40px;padding:0 14px;border-radius:14px;border:0;background:#ffffff22;color:#fff;font:600 14px Poppins,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.icon{white-space:nowrap;flex:none;min-height:40px;padding:0 14px;border-radius:14px;border:0;background:#ffffff22;color:#fff;font:600 14px Poppins,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .cta{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 6px}.cta .btn{flex:1}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 /* carte (come Scalaquaranta) */
@@ -165,7 +165,7 @@ textarea.code{font:12px ui-monospace,monospace;margin:6px 0}
 .msg{text-align:center;font-size:14px;margin:6px auto;min-height:24px;background:#0006;border-radius:40px;padding:6px 16px;font-weight:600;max-width:100%}.msg.mine{color:#fff;box-shadow:0 0 0 1.5px var(--gold)}.msg b{color:var(--gold)}
 .actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;min-height:50px;margin-bottom:4px}
 .hand{display:flex;justify-content:center;padding:22px 4px 8px;flex-wrap:nowrap;overflow-x:auto;gap:6px}
-.hand .card{cursor:pointer;animation:deal .35s both}.hand.myturn .card{box-shadow:0 0 0 2px #f7c948aa,0 6px 14px #0009}
+.hand .card{cursor:pointer}.hand.myturn .card{box-shadow:0 0 0 2px #f7c948aa,0 6px 14px #0009}
 .hand .card.sel{transform:translateY(-16px);box-shadow:0 0 0 3px var(--gold),0 8px 16px #000a}
 .hand.many{flex-wrap:wrap;--cw:clamp(40px,11.6vw,62px);gap:0;row-gap:14px}.hand.many .card{margin-left:calc(var(--cw)*-.14)}.hand.many .card:first-child{margin-left:0}
 @keyframes deal{from{transform:translateY(30px) scale(.8);opacity:0}}
@@ -176,6 +176,16 @@ textarea.code{font:12px ui-monospace,monospace;margin:6px 0}
 .res th,.res td{padding:7px 6px;text-align:right;border-bottom:1px solid #ffffff22;white-space:nowrap}
 .res th:first-child,.res td:first-child{text-align:left}
 .res td.w{color:var(--gold);font-weight:800}.res .sum td{font-weight:800}.res .outrow td{opacity:.6}
+.over.late{animation:fxfade .45s 1.7s both}@keyframes fxfade{from{opacity:0}}
+.over .sheet{animation-delay:inherit}
+.res td small{display:block;font-size:11px;opacity:.7;font-weight:400;white-space:normal}.res td b{font-weight:700}
+.res td i{font-style:normal;font-size:11px;background:#2ecc71;color:#032;border-radius:10px;padding:0 5px;margin-left:2px}
+.res tr.in{animation:rowin .45s var(--d,0s) both}@keyframes rowin{from{opacity:0;transform:translateX(-14px)}}
+.tally{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.tl{display:flex;align-items:center;gap:8px;background:#0006;border-radius:20px;padding:4px 12px;font-size:13px}.tl b{font-weight:700}.tl.me{box-shadow:0 0 0 1.5px var(--gold)}
+.tl .st7{background:linear-gradient(#ffe082,#f7b733);color:#3a2a00;border-radius:12px;padding:0 8px;font-weight:700}
+.tagc{display:inline-block;background:#0006;border-radius:20px;padding:5px 12px;font-size:12.5px;font-weight:600}.tagc.gold{color:#ffe082}.tagc.br{color:#7dffb0}
+.p40{height:7px;background:#0006;border-radius:8px;margin-top:5px;overflow:hidden;min-width:110px}.p40 i{display:block;height:100%;background:linear-gradient(90deg,#f7b733,#2ecc71);transition:width .4s}
 @media (orientation:landscape) and (max-height:520px){
   :root{--cw:clamp(44px,8.5vw,70px)}
   .game{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:auto auto 1fr auto auto auto;column-gap:12px}
@@ -246,6 +256,7 @@ const L = (() => {
     auto: st => st.phase === 'trick' ? 1400 : 0,
     step(st) {
       const w = briscola.winner(st), pts = st.table.reduce((s, t) => s + bp(t.card), 0);
+      st.lastWin = { w, pts, k: (st.lastWin ? st.lastWin.k : 0) + 1 };
       st.taken[w].push(...st.table.map(t => t.card)); st.last = st.table; st.table = [];
       st.msg = st.players[w].name + ' prende' + (pts ? ' (' + pts + ' punti)' : '');
       for (let k = 0; k < st.n && st.deck.length; k++) st.hands[(w + k) % st.n].push(st.deck.shift());
@@ -261,7 +272,7 @@ const L = (() => {
       const ns = st.n === 4 ? 2 : st.n;
       return {
         game: 'briscola', seat, n: st.n, names: st.players.map(p => p.name), bots: st.players.map(p => !!p.bot), hand: st.hands[seat], counts: st.hands.map(h => h.length),
-        deck: st.deck.length, brisc: st.brisc, table: st.table, turn: st.turn, phase: st.phase, msg: st.msg, last: st.last || null,
+        deck: st.deck.length, brisc: st.brisc, table: st.table, turn: st.turn, phase: st.phase, msg: st.msg, last: st.last || null, lastWin: st.lastWin || null,
         myPile: st.taken.filter((_, s) => briscola.side(st, s) === briscola.side(st, seat)).reduce((a, p) => a + p.length, 0),
         result: st.result || null, wins: st.wins, teams: st.n === 4, sides: ns
       };
@@ -363,6 +374,7 @@ const L = (() => {
       return {
         game: 'scopa', seat, n: st.n, names: st.players.map(p => p.name), bots: st.players.map(p => !!p.bot), hand: st.hands[seat], counts: st.hands.map(h => h.length),
         table: st.table, deck: st.deck.length, caps: st.captured.map(c => c.length), scope: st.scope, totals: st.totals, target: st.target,
+        dens: st.captured.map(c => c.filter(x => x.s === 'D').length), sette: st.captured.findIndex(c => c.some(x => x.id === 'D7')),
         turn: st.turn, phase: st.phase, msg: st.msg, lastMove: st.lastMove, roundRes: st.roundRes || null, winner: st.winner ?? null, teams: st.n === 4, dealer: st.dealer
       };
     },
@@ -824,6 +836,175 @@ const CARDS = (() => {
   return { defs, html, back, label, mini, suit };
 })();
 
+/* ===== Effetti: carte che volano, scritte giganti, scintille, coriandoli, suoni (stile Scalaquaranta) ===== */
+const FX = (() => {
+  const W = window, D = document;
+  const RM = W.matchMedia && W.matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const EASE = 'cubic-bezier(.22,.9,.3,1)';
+  const css = D.createElement('style');
+  css.textContent = `
+.fx-layer{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}
+.fx-ghost{position:fixed;left:0;top:0;margin:0;pointer-events:none;will-change:transform}
+.fx-float{position:fixed;left:0;top:0;font:800 22px Poppins,system-ui,sans-serif;color:#ffe082;text-shadow:0 2px 0 #0009,0 0 14px #f7c94899;white-space:nowrap;pointer-events:none;z-index:45}
+.fx-ban{position:fixed;left:0;right:0;top:36%;text-align:center;pointer-events:none;z-index:46;animation:fxban 1.8s cubic-bezier(.22,.9,.3,1) both}
+.fx-ban b{display:inline-block;font:800 clamp(42px,14vw,92px)/1 'Playfair Display',Georgia,serif;padding:0 .2em;background:linear-gradient(#fff6c2,#f7c948 55%,#e0901a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #6b3d00) drop-shadow(0 10px 18px #000c)}
+.fx-ban.green b{background:linear-gradient(#e9ffe9,#7dffb0 55%,#22a35a);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 4px 0 #0b4a24) drop-shadow(0 10px 18px #000c)}
+.fx-ban.grey b{background:linear-gradient(#fff,#c9d3dc 55%,#7d8a96);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 4px 0 #333) drop-shadow(0 10px 18px #000c)}
+.fx-ban small{display:block;font:700 clamp(14px,4.2vw,20px) Poppins,system-ui,sans-serif;color:#fff;text-shadow:0 2px 8px #000;margin-top:8px}
+.fx-ban i{display:block;font-style:normal;font-size:clamp(34px,11vw,64px);line-height:1;margin-bottom:4px}
+@keyframes fxban{0%{opacity:0;transform:scale(.3) rotate(-8deg)}16%{opacity:1;transform:scale(1.12) rotate(2deg)}28%{transform:scale(1) rotate(0)}80%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.45)}}
+.fx-ring{position:fixed;left:0;top:0;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;border:3px solid var(--c,#f7c948);pointer-events:none;z-index:44;animation:fxring .65s ease-out both}
+@keyframes fxring{from{opacity:.9;transform:scale(.4)}to{opacity:0;transform:scale(2.6)}}
+.fx-flash{position:fixed;inset:0;pointer-events:none;z-index:43}
+.fx-cv{position:fixed;inset:0;pointer-events:none;z-index:47}`;
+  D.head.appendChild(css);
+  const on = () => !RM;
+  const pt = el => { if (typeof el === 'string') el = D.querySelector(el); if (!el) return { x: W.innerWidth / 2, y: W.innerHeight / 2, w: 0, h: 0 }; const r = el.getBoundingClientRect ? el.getBoundingClientRect() : el; return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  /* ---- particelle su tela ---- */
+  let cv = null, cx = null, parts = [], raf = 0, last = 0;
+  function start() {
+    if (!cv) { cv = D.createElement('canvas'); cv.className = 'fx-cv'; D.body.appendChild(cv); cx = cv.getContext('2d'); }
+    const dpr = Math.min(2, W.devicePixelRatio || 1); cv.width = W.innerWidth * dpr; cv.height = W.innerHeight * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+  }
+  function tick(t) {
+    const dt = Math.min(.05, (t - last) / 1000); last = t;
+    cx.clearRect(0, 0, W.innerWidth, W.innerHeight);
+    parts = parts.filter(p => {
+      if (p.d > 0) { p.d -= dt; return true; }
+      p.age += dt; if (p.age > p.l) return false;
+      p.vy += p.g * dt; p.vx *= 1 - p.f * dt; p.vy *= 1 - p.f * dt * .4; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+      const a = Math.min(1, (p.l - p.age) / (p.l * .4));
+      cx.save(); cx.globalAlpha = a; cx.translate(p.x, p.y); cx.rotate(p.r);
+      if (p.t === 0) { cx.scale(1, Math.cos(p.r * 1.7 + p.ph)); cx.fillStyle = p.c; cx.fillRect(-p.s / 2, -p.s * .3, p.s, p.s * .6); }
+      else if (p.t === 1) { cx.fillStyle = p.c; cx.beginPath(); cx.arc(0, 0, p.s * a * .5, 0, 6.283); cx.fill(); }
+      else if (p.t === 2) { cx.scale(Math.abs(Math.cos(p.r * 2 + p.ph)) * .9 + .1, 1); cx.fillStyle = '#b8790c'; cx.beginPath(); cx.arc(0, 0, p.s / 2, 0, 6.283); cx.fill(); cx.fillStyle = '#ffd84d'; cx.beginPath(); cx.arc(0, 0, p.s / 2 - 1.5, 0, 6.283); cx.fill(); }
+      else { cx.font = p.s + 'px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(p.c, 0, 0); }
+      cx.restore(); return true;
+    });
+    if (parts.length) raf = requestAnimationFrame(tick); else { raf = 0; cv.width = cv.height = 0; }
+  }
+  const P = o => Object.assign({ x: 0, y: 0, vx: 0, vy: 0, g: 900, f: .6, r: rnd(0, 6.28), vr: rnd(-8, 8), s: 8, l: 1.6, t: 0, c: '#fff', ph: rnd(0, 6.28), d: 0, age: 0 }, o);
+  const COLS = ['#f7c948', '#ff5e7e', '#4dd6ff', '#7dffb0', '#c78bff', '#ff9a3c', '#ffffff'];
+  function confetti(o = {}) {
+    if (!on()) return; const w = W.innerWidth, h = W.innerHeight, n = o.n || 120;
+    for (let i = 0; i < n; i++) {
+      const side = i % 3;
+      if (side < 2) { const a = (side ? -1 : 1) * rnd(.25, 1.1) - Math.PI / 2, v = rnd(520, 1200) * Math.min(1.25, h / 700); parts.push(P({ x: side ? w + 10 : -10, y: h * .86, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 1050, f: .9, s: rnd(7, 13), l: rnd(2.2, 3.4), c: COLS[i % 7], d: rnd(0, .25) })); }
+      else parts.push(P({ x: rnd(0, w), y: -20, vx: rnd(-60, 60), vy: rnd(60, 260), g: 260, f: .3, s: rnd(7, 12), l: rnd(2.6, 3.8), c: COLS[i % 7], d: rnd(0, .9) }));
+    }
+    start();
+  }
+  function burst(el, o = {}) {
+    if (!on()) return; const c = pt(el), n = o.n || 18, cols = o.colors || ['#fff6c2', '#f7c948', '#ff9a3c'], sp = o.speed || 260;
+    for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), v = rnd(.35, 1) * sp; parts.push(P(Object.assign({ x: c.x, y: c.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 320, f: 2.2, s: rnd(3, 7), l: rnd(.45, .9), t: 1, c: cols[i % cols.length] }, o.emoji ? { t: 3, c: o.emoji, s: rnd(16, 26), l: rnd(.8, 1.3) } : {}))); }
+    start();
+  }
+  function coins(el, n = 14) {
+    if (!on()) return; const c = pt(el);
+    for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + rnd(-.9, .9), v = rnd(280, 620); parts.push(P({ x: c.x + rnd(-14, 14), y: c.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 1300, f: .4, s: rnd(11, 17), l: rnd(1.2, 1.9), t: 2, d: i * .025, vr: rnd(-5, 5) })); }
+    start();
+  }
+  function float(el, text, o = {}) {
+    if (!on()) return; const c = pt(el), d = D.createElement('div'); d.className = 'fx-float'; d.textContent = text; if (o.color) d.style.color = o.color; D.body.appendChild(d);
+    const hw = d.offsetWidth / 2, x = Math.max(6, Math.min(W.innerWidth - hw * 2 - 6, c.x - hw));
+    d.animate([{ transform: `translate(${x}px,${c.y - 10}px) scale(.6)`, opacity: 0 }, { transform: `translate(${x}px,${c.y - 34}px) scale(1.15)`, opacity: 1, offset: .2 }, { transform: `translate(${x}px,${c.y - 90}px) scale(1)`, opacity: 0 }], { duration: o.dur || 1300, easing: 'ease-out' }).onfinish = () => d.remove();
+  }
+  function banner(text, sub, o = {}) {
+    if (!on()) return; D.querySelectorAll('.fx-ban').forEach(n => n.remove());
+    const d = D.createElement('div'); d.className = 'fx-ban ' + (o.cls || '');
+    if (o.icon) { const i = D.createElement('i'); i.textContent = o.icon; d.appendChild(i); }
+    const b = D.createElement('b'); b.textContent = text; d.appendChild(b);
+    if (sub) { const s = D.createElement('small'); s.textContent = sub; d.appendChild(s); }
+    if (o.dur) d.style.animationDuration = o.dur + 'ms';
+    D.body.appendChild(d); setTimeout(() => d.remove(), (o.dur || 1800) + 80);
+  }
+  function ring(el, color) { if (!on()) return; const c = pt(el), d = D.createElement('div'); d.className = 'fx-ring'; d.style.left = c.x + 'px'; d.style.top = c.y + 'px'; if (color) d.style.setProperty('--c', color); D.body.appendChild(d); setTimeout(() => d.remove(), 700); }
+  function flash(color, dur) { if (!on()) return; const d = D.createElement('div'); d.className = 'fx-flash'; d.style.background = color || '#fff'; D.body.appendChild(d); d.animate([{ opacity: .5 }, { opacity: 0 }], { duration: dur || 400, easing: 'ease-out' }).onfinish = () => d.remove(); }
+  function shake(el, s = 8) { if (!on()) return; if (typeof el === 'string') el = D.querySelector(el); if (!el) return; el.animate([0, 1, -1, .8, -.6, .4, -.2, 0].map(k => ({ transform: `translate(${k * s}px,${k * s * .3}px)` })), { duration: 420, easing: 'ease-out' }); }
+  function pulse(el, k = 1.2) { if (!on()) return; if (typeof el === 'string') el = D.querySelector(el); if (!el) return; el.animate([{ transform: 'scale(1)' }, { transform: `scale(${k})` }, { transform: 'scale(1)' }], { duration: 420, easing: EASE }); }
+  const vib = n => { try { navigator.vibrate && navigator.vibrate(n); } catch (e) { } };
+  function win() { confetti(); setTimeout(() => confetti({ n: 60 }), 700); }
+
+  /* ---- carte che volano (FLIP) ---- */
+  // fotografa le carte con data-id prima di ridisegnare
+  function snap(root) {
+    const m = new Map();
+    root.querySelectorAll('.card[data-id]').forEach(el => { const r = el.getBoundingClientRect(); if (r.width) m.set(el.dataset.id, { r, html: el.outerHTML }); });
+    return m;
+  }
+  function rectOf(target) { if (!target) return null; if (typeof target === 'string') target = D.querySelector(target); return target && target.getBoundingClientRect ? target.getBoundingClientRect() : target; }
+  // dopo il ridisegno: chi si è spostato scivola dal vecchio posto; chi è nuovo arriva da src(key); chi è sparito vola verso sink(key)
+  function flip(root, before, { src = () => null, sink = () => null, delay = () => 0, dur = 460 } = {}) {
+    if (!on()) return;
+    const seen = new Set();
+    root.querySelectorAll('.card[data-id]').forEach(el => {
+      const k = el.dataset.id, nr = el.getBoundingClientRect(); if (!nr.width) return; seen.add(k);
+      const old = before.get(k);
+      let from = old ? old.r : rectOf(src(k));
+      if (!from) return;
+      const dx = (from.left + from.width / 2) - (nr.left + nr.width / 2), dy = (from.top + from.height / 2) - (nr.top + nr.height / 2);
+      const s = from.width ? Math.max(.3, Math.min(2.2, from.width / nr.width)) : .4;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(s - 1) < .02) return;
+      const del = old ? 0 : delay(k);
+      el.animate([{ transform: `translate(${dx}px,${dy}px) scale(${s})`, opacity: old ? 1 : .2, zIndex: 30 }, { transform: 'none', opacity: 1, zIndex: 30 }], { duration: dur, delay: del, easing: EASE, fill: 'backwards' });
+    });
+    before.forEach((o, k) => {
+      if (seen.has(k)) return;
+      const t = sink(k); if (!t) return;
+      ghost(o.html, o.r, t.to, { wait: t.wait || 0, dur: t.dur || 520, end: t.end ?? .45, mid: t.mid });
+    });
+  }
+  // una carta finta che va da un punto a un altro e sparisce
+  function ghost(html, fromR, to, o = {}) {
+    if (!on() || !fromR) return;
+    const toR = rectOf(to); if (!toR) return;
+    const g = D.createElement('div'); g.className = 'fx-ghost'; g.innerHTML = html; const c = g.firstElementChild;
+    if (!c) return; c.style.setProperty('--cw', fromR.width + 'px'); c.style.width = fromR.width + 'px'; c.classList.remove('sel', 'hl');
+    g.style.transform = `translate(${fromR.left}px,${fromR.top}px)`; D.body.appendChild(g);
+    const tx = toR.left + toR.width / 2 - fromR.width / 2, ty = toR.top + toR.height / 2 - fromR.height / 2;
+    const steps = [{ transform: `translate(${fromR.left}px,${fromR.top}px) scale(1)`, opacity: 1 }];
+    if (o.mid) { const mr = rectOf(o.mid); if (mr) steps.push({ transform: `translate(${mr.left + mr.width / 2 - fromR.width / 2}px,${mr.top + mr.height / 2 - fromR.height / 2}px) scale(1.05)`, opacity: 1, offset: .45 }); }
+    steps.push({ transform: `translate(${tx}px,${ty}px) scale(${o.end ?? .45})`, opacity: o.fade === false ? 1 : .15 });
+    g.animate(steps, { duration: o.dur || 520, delay: o.wait || 0, easing: EASE, fill: 'both' }).onfinish = () => g.remove();
+  }
+  // una carta coperta che vola (es. un avversario pesca dal mazzo)
+  function back(from, to, o = {}) { const fr = rectOf(from); if (!fr) return; ghost('<div class="card back"></div>', fr, to, o); }
+
+  /* ---- suoni sintetizzati (niente file) ---- */
+  let ac = null, muted = false;
+  try { muted = localStorage.getItem('tv_mute') === '1'; } catch (e) { }
+  function tone(f, t0, d, type = 'sine', g = .08) {
+    const o = ac.createOscillator(), v = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, ac.currentTime + t0);
+    v.gain.setValueAtTime(0, ac.currentTime + t0); v.gain.linearRampToValueAtTime(g, ac.currentTime + t0 + .01); v.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + t0 + d);
+    o.connect(v).connect(ac.destination); o.start(ac.currentTime + t0); o.stop(ac.currentTime + t0 + d + .02);
+  }
+  function noise(t0, d, g = .12) {
+    const len = Math.floor(ac.sampleRate * d), b = ac.createBuffer(1, len, ac.sampleRate), ch = b.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+    const s = ac.createBufferSource(), v = ac.createGain(), f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1800; s.buffer = b; v.gain.value = g;
+    s.connect(f).connect(v).connect(ac.destination); s.start(ac.currentTime + t0);
+  }
+  const SND = {
+    card: () => noise(0, .07, .1),
+    take: () => { noise(0, .06, .08); tone(660, .02, .12, 'triangle', .05); tone(880, .08, .14, 'triangle', .05); },
+    turn: () => { tone(740, 0, .12, 'sine', .05); tone(988, .1, .16, 'sine', .05); },
+    big: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .09, .28, 'triangle', .07)),
+    win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * .12, .32, 'triangle', .07)),
+    lose: () => [392, 330, 262].forEach((f, i) => tone(f, i * .16, .3, 'sine', .06))
+  };
+  function sound(k) {
+    if (muted || !SND[k]) return;
+    try { ac = ac || new (W.AudioContext || W.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); SND[k](); } catch (e) { }
+  }
+  const isMuted = () => muted;
+  function setMuted(v) { muted = !!v; try { localStorage.setItem('tv_mute', muted ? '1' : '0'); } catch (e) { } }
+
+  return { snap, flip, ghost, back, confetti, burst, coins, float, banner, ring, flash, shake, pulse, vib, win, sound, isMuted, setMuted, pt };
+})();
+
 /* ===== App: portale, lobby, tavolo ===== */
 {
 const $ = s => document.querySelector(s);
@@ -1065,9 +1246,103 @@ function guestMsg(m) {
 function act(a) { if (role === 'host') hostAct(0, a); else if (GU.peer) GU.peer.send({ t: 'act', a }); }
 
 /* ---------- RENDER ---------- */
+let PREV = null, OVER_LATE = false;
 function render() {
   const f = { home, lobby, join, globby, game }[screen];
+  const inGame = screen === 'game' && VIEW, p = inGame && PREV && PREV.game === VIEW.game ? PREV : null;
+  const before = inGame && app.dataset.screen === 'game' ? FX.snap(app) : new Map();
+  OVER_LATE = !!(inGame && p && !['round', 'over'].includes(p.phase) && ['round', 'over'].includes(VIEW.phase));
   app.innerHTML = f(); app.dataset.screen = screen;
+  if (inGame) { try { gameFx(p, VIEW, before); } catch (e) { console.warn(e); } PREV = JSON.parse(JSON.stringify(VIEW)); } else PREV = null;   // copia: sull'host la vista condivide array con lo stato
+}
+
+/* ---------- animazioni ed effetti della partita: confronto tra la vista di prima e quella nuova ---------- */
+const seatSel = (v, s) => s === v.seat ? '.mebar .av' : `.opp[data-seat="${s}"] .av`;
+const sideOf = (v, s) => v.teams ? s % 2 : s;
+const mySide = (v, s) => sideOf(v, s) === sideOf(v, v.seat);
+const who = (v, s) => s === v.seat ? 'Tu' : v.names[s];
+function cardRectAt(sel, w = 60) {
+  const c = FX.pt(sel); return { left: c.x - w / 2, top: c.y - w * .81, width: w, height: w * 1.62 };
+}
+function gameFx(p, v, before) {
+  const actor = p ? p.turn : null;
+  const handPrev = new Set(p ? p.hand.map(c => c.id) : []);
+  const deckSel = v.game === 'briscola' ? '.brisc .stack' : '.pile.deck';
+  const inHand = id => v.hand.some(c => c.id === id);
+  const sinks = new Map(), later = [];
+  const afterTrick = !!(p && v.game === 'briscola' && v.lastWin && (!p.lastWin || p.lastWin.k !== v.lastWin.k));
+  let k = 0;
+
+  if (p && v.game === 'briscola' && afterTrick) {
+    const w = v.lastWin.w, pts = v.lastWin.pts, good = mySide(v, w);
+    p.table.forEach(t => sinks.set(t.card.id, { to: seatSel(v, w), wait: 120, dur: 560 }));
+    later.push([380, () => {
+      FX.float(seatSel(v, w), pts ? '+' + pts : 'liscio', { color: good ? '#b6ffb0' : '#ffe082' });
+      FX.sound('take');
+      if (pts >= 20) { FX.banner('CARICO!', who(v, w) + (w === v.seat ? ' prendi ' : ' prende ') + pts + ' punti', { icon: '💰', cls: good ? 'green' : '' }); FX.coins(seatSel(v, w), 18); FX.sound('big'); }
+      else if (pts >= 10) FX.burst(seatSel(v, w), { n: 24, speed: 320 });
+    }]);
+  }
+  if (p && v.game === 'scopa' && v.lastMove && JSON.stringify(v.lastMove) !== JSON.stringify(p.lastMove)) {
+    const lm = v.lastMove, tk = seatSel(v, lm.seat), good = mySide(v, lm.seat);
+    if (lm.take) {
+      const wait = 700;
+      lm.take.forEach(c => sinks.set(c.id, { to: tk, wait, dur: 560 }));
+      if (lm.seat === v.seat) sinks.set(lm.card.id, { to: tk, mid: '.tcards', dur: 1200, end: .45 });
+      else later.push([0, () => FX.ghost(CARDS.html(lm.card), cardRectAt(tk), tk, { mid: '.tcards', dur: 1260, end: .45 })]);
+      const sette = lm.card.id === 'D7' || lm.take.some(c => c.id === 'D7');
+      later.push([wait + 300, () => {
+        if (lm.scopa) {
+          FX.banner('SCOPA!', lm.seat === v.seat ? '+1 punto per te' : who(v, lm.seat) + ' fa scopa', { icon: '🧹', cls: good ? 'green' : '' });
+          FX.flash('#ffd75e', 420); FX.burst('.felt', { n: 40, speed: 420, colors: ['#fff6c2', '#f7c948', '#ff9a3c', '#fff'] }); setTimeout(() => FX.shake('.felt', 7), 80);
+          FX.sound('big'); FX.vib([40, 40, 80]);
+        } else if (sette) {
+          FX.banner('Settebello!', lm.seat === v.seat ? 'il 7 di denari è tuo: vale 1 punto' : 'lo prende ' + who(v, lm.seat), { icon: '🪙', cls: good ? 'green' : '' });
+          FX.coins(tk, 18); FX.sound('big');
+        } else {
+          FX.float(tk, 'Presa +' + (lm.take.length + 1), { color: good ? '#b6ffb0' : '#ffe082' }); FX.sound('take');
+          if (lm.take.length >= 3) FX.burst(tk, { n: 20 });
+        }
+      }]);
+    } else if (lm.seat !== v.seat) later.push([0, () => FX.sound('card')]);
+  }
+  if (p && v.game === 'scala40' && actor != null) {
+    const drew = v.counts[actor] > p.counts[actor];
+    if (drew && actor !== v.seat) {
+      if (p.top && (!v.top || v.top.id !== p.top.id) && v.deck === p.deck) sinks.set(p.top.id, { to: seatSel(v, actor), dur: 520 });
+      else if (v.deck < p.deck) later.push([0, () => FX.back('.pile.deck', seatSel(v, actor), { dur: 520 })]);
+    }
+    if (/prende il jolly/.test(v.msg) && v.msg !== p.msg) later.push([300, () => FX.float(seatSel(v, actor), '🃏 Jolly!', { color: '#e9b3ff' })]);
+  }
+  if (p && v.game === 'scala40') {
+    v.opened.forEach((o, s) => { if (o && !p.opened[s]) later.push([450, () => { FX.banner('APERTURA!', s === v.seat ? 'Hai aperto: ora puoi attaccare e chiudere' : v.names[s] + ' ha aperto: ora può attaccare e chiudere', { icon: '🎉', cls: s === v.seat ? 'green' : '' }); FX.burst(seatSel(v, s), { n: 26 }); FX.sound('big'); }]); });
+    v.out.forEach((o, s) => { if (o && !p.out[s]) later.push([1500, () => FX.banner('FUORI!', who(v, s) + ' ha passato 101 punti', { icon: '💀', cls: 'grey' })]); });
+    if (v.roundRes && !p.roundRes && v.roundRes.closer != null) {
+      const c = v.roundRes.closer; later.push([200, () => { FX.banner('CHIUSO!', who(v, c) + (c === v.seat ? ' hai chiuso la mano' : ' chiude la mano'), { icon: '🏁', cls: c === v.seat ? 'green' : '' }); if (c === v.seat) FX.confetti({ n: 70 }); FX.sound('big'); }]);
+    }
+  }
+  // fine partita
+  if (p && v.phase === 'over' && p.phase !== 'over') {
+    let won = null;
+    if (v.game === 'briscola' && v.result) won = v.result.win < 0 ? null : v.result.win === sideOf(v, v.seat);
+    if (v.game === 'scopa') won = v.winner === sideOf(v, v.seat);
+    if (v.game === 'scala40') won = v.winner === v.seat;
+    later.push([v.game === 'briscola' ? 1000 : 1400, () => {
+      if (won) { FX.win(); FX.sound('win'); FX.banner('VITTORIA!', v.teams ? 'la tua coppia vince' : 'bravissimo!', { icon: '🏆', cls: 'green', dur: 2200 }); FX.vib([60, 60, 120]); }
+      else if (won === false) { FX.sound('lose'); FX.banner('Peccato…', 'sarà per la prossima', { cls: 'grey' }); }
+      else FX.banner('Pareggio', '60 a 60', { cls: 'grey' });
+    }]);
+  }
+  // tocca a me
+  if (v.turn === v.seat && (!p || p.turn !== v.seat) && !['round', 'over'].includes(v.phase)) later.push([afterTrick ? 900 : 350, () => { FX.ring('.mebar .av'); FX.sound('turn'); FX.vib(25); }]);
+  else if (p && actor != null && actor !== v.seat && v.game !== 'scopa' && !afterTrick && JSON.stringify(v.table || v.top) !== JSON.stringify(p.table || p.top)) later.push([0, () => FX.sound('card')]);
+
+  FX.flip(app, before, {
+    src: id => inHand(id) ? (handPrev.has(id) ? null : deckSel) : (actor != null && actor !== v.seat ? cardRectAt(seatSel(v, actor)) : actor == null ? deckSel : null),
+    delay: id => inHand(id) && !handPrev.has(id) ? (afterTrick ? 650 : 120) + (k++) * 110 : 0,
+    sink: id => sinks.get(id) || null
+  });
+  later.forEach(([ms, fn]) => setTimeout(fn, ms));
 }
 function fan(cards) { return `<div class="fan">${cards.map((c, i) => CARDS.html(c, '', `style="--i:${i - (cards.length - 1) / 2}"`)).join('')}</div>`; }
 function home() {
@@ -1152,7 +1427,7 @@ function game() {
   const my = v.turn === v.seat;
   const opps = []; for (let k = 1; k < v.n; k++) opps.push((v.seat + k) % v.n);
   return `<main class="game g-${v.game}">
-  <header class="bar"><span class="score">${INFO[v.game].t} · ${scoreLine(v)}</span><span class="spacer"></span><button class="icon" data-act="exit">✕ Esci</button></header>
+  <header class="bar"><span class="score">${INFO[v.game].t} · ${scoreLine(v)}</span><span class="spacer"></span><button class="icon" data-act="mute" aria-label="Suoni">${FX.isMuted() ? '🔇' : '🔊'}</button><button class="icon" data-act="exit">✕ Esci</button></header>
   <section class="opps ${opps.length > 1 ? 'many' : ''}">${opps.map(s => oppChip(v, s)).join('')}</section>
   <section class="felt">${({ briscola: feltB, scopa: feltS, scala40: feltX })[v.game](v)}</section>
   <p class="msg ${my ? 'mine' : ''}">${my && !['round', 'over'].includes(v.phase) ? '<b>Tocca a te</b> · ' : ''}${esc(v.msg)}</p>
@@ -1167,7 +1442,7 @@ function oppChip(v, s) {
   if (v.game === 'scala40') extra = v.out[s] ? 'eliminato' : v.scores[s] + ' pt' + (v.opened[s] ? ' · aperto' : '') + (v.turn === s ? ' · ⏳ gioca' : '');
   else if (v.teams) extra = (s % 2 === v.seat % 2 ? 'compagno' : 'avversario') + (v.turn === s ? ' · ⏳ gioca' : '');
   const nc = Math.min(v.counts[s], 5);
-  return `<div class="opp ${v.turn === s ? 'turn' : ''} ${v.game === 'scala40' && v.out[s] ? 'out' : ''}">${avatar(v, s)}<div class="who"><b>${esc(v.names[s])}</b>${extra ? `<small>${extra}</small>` : ''}</div><div class="backs">${Array.from({ length: nc }, () => '<i></i>').join('')}<em>${v.counts[s]}</em></div></div>`;
+  return `<div data-seat="${s}" class="opp ${v.turn === s ? 'turn' : ''} ${v.game === 'scala40' && v.out[s] ? 'out' : ''}">${avatar(v, s)}<div class="who"><b>${esc(v.names[s])}</b>${extra ? `<small>${extra}</small>` : ''}</div><div class="backs">${Array.from({ length: nc }, () => '<i></i>').join('')}<em>${v.counts[s]}</em></div></div>`;
 }
 function meBar(v) {
   const my = v.turn === v.seat && !['round', 'over'].includes(v.phase);
@@ -1191,26 +1466,34 @@ function feltS(v) {
   const opts = sc ? L.captureOptions(v.table, sc) : [];
   const hl = opts.length === 1 ? opts[0].map(c => c.id) : [];
   const lm = v.lastMove;
-  return `<div class="szone">${pile(v.deck)}<div class="tcards">${v.table.map(c => CARDS.html(c, (hl.includes(c.id) ? 'hl ' : '') + (lm && !lm.take && lm.card.id === c.id ? 'fresh' : ''))).join('') || '<p class="hint">Tavolo vuoto</p>'}</div></div>
-  <p class="side">${v.caps.map((n, i) => `${sideName(v, i)}: ${n} carte${v.scope[i] ? ' · ' + v.scope[i] + (v.scope[i] > 1 ? ' scope' : ' scopa') : ''}`).join(' &nbsp; ')}</p>`;
+  return `<div class="szone">${pile(v.deck, 'deck')}<div class="tcards">${v.table.map(c => CARDS.html(c, (hl.includes(c.id) ? 'hl ' : '') + (lm && !lm.take && lm.card.id === c.id ? 'fresh' : ''))).join('') || '<p class="hint">Tavolo vuoto</p>'}</div></div>
+  <div class="tally">${v.caps.map((n, i) => `<div class="tl ${i === sideOf(v, v.seat) ? 'me' : ''}"><b>${sideName(v, i)}</b><span title="carte prese">🃏 ${n}</span><span title="carte di denari">🪙 ${v.dens[i]}</span><span title="scope">🧹 ${v.scope[i]}</span>${v.sette === i ? '<span class="st7">7️⃣ Settebello</span>' : ''}</div>`).join('')}</div>
+  <p class="side">${v.sette < 0 ? '🪙 Il <b>settebello</b> (7 di denari) è ancora in gioco' : ''}</p>`;
 }
 function feltX(v) {
   const my = v.turn === v.seat, canDraw = my && v.phase === 'draw';
   const melds = v.melds.map(m => `<div class="meld ${m.pending ? 'pending' : ''} ${m.owner === v.seat ? 'mine' : ''}" data-meld="${m.id}"><small>${nm(v, m.owner)}${m.pending ? ' · da confermare' : ''}</small><div class="mc">${m.cards.map(c => CARDS.html(c)).join('')}</div></div>`).join('');
-  return `<div class="xtop">${pile(v.deck, canDraw ? 'can' : '', canDraw ? 'draw:deck' : '')}<div class="pile disc ${canDraw && v.top ? 'can' : ''}" ${canDraw && v.top ? 'data-act="draw:discard"' : ''}>${v.top ? CARDS.html(v.top) : '<div class="card empty"></div>'}<em>Scarti</em></div>
-  <div class="xinfo">${v.opened[v.seat] ? '<b>Hai aperto</b>' : `Apertura <b>${v.pending}</b>/40`}${v.mustUse ? '<br><span class="warn">Usa la carta raccolta per aprire</span>' : ''}</div></div>
+  return `<div class="xtop">${pile(v.deck, (canDraw ? 'can' : '') + ' deck', canDraw ? 'draw:deck' : '')}<div class="pile disc ${canDraw && v.top ? 'can' : ''}" ${canDraw && v.top ? 'data-act="draw:discard"' : ''}>${v.top ? CARDS.html(v.top) : '<div class="card empty"></div>'}<em>Scarti</em></div>
+  <div class="xinfo">${v.opened[v.seat] ? '<b>✅ Hai aperto</b>' : `Apertura <b>${v.pending}</b>/40<div class="p40"><i style="width:${Math.min(100, v.pending / 40 * 100)}%"></i></div>`}${v.mustUse ? '<br><span class="warn">Usa la carta raccolta per aprire</span>' : ''}</div></div>
   <div class="melds">${melds || '<p class="hint">Nessuna combinazione calata. Servono 40 punti per aprire.</p>'}</div>`;
 }
 function actions(v) {
   if (['round', 'over'].includes(v.phase)) return '';
   if (v.turn !== v.seat) return `<span class="wait">${v.turn == null ? '…' : 'Tocca a ' + esc(v.names[v.turn])}</span>`;
   const c = sel.length === 1 ? v.hand.find(x => x.id === sel[0]) : null;
-  if (v.game === 'briscola') return c ? `<button class="btn" data-act="play">Gioca ${CARDS.mini(c)}</button>` : '<span class="hint">Tocca una carta per giocarla</span>';
+  if (v.game === 'briscola') {
+    if (!c) return '<span class="hint">Tocca una carta per giocarla</span>';
+    const pt = L.BPTS[c.r] || 0, br = c.s === v.brisc.s;
+    return `<button class="btn" data-act="play">Gioca ${CARDS.mini(c)}</button><span class="tagc ${pt ? 'gold' : ''}">${pt ? (pt >= 10 ? '💰 carico · ' : '') + pt + ' punti' : 'liscio · 0 punti'}</span>${br ? '<span class="tagc br">★ briscola: batte gli altri semi</span>' : ''}`;
+  }
   if (v.game === 'scopa') {
     if (!c) return '<span class="hint">Scegli una carta</span>';
     const opts = L.captureOptions(v.table, c);
     if (!opts.length) return `<button class="btn" data-act="drop">Cala ${CARDS.mini(c)}</button>`;
-    return opts.map((o, i) => `<button class="btn" data-act="take:${i}">Prendi ${o.map(CARDS.mini).join('+')}</button>`).join('');
+    return opts.map((o, i) => {
+      const sc = o.length === v.table.length, se = c.id === 'D7' || o.some(x => x.id === 'D7');
+      return `<button class="btn ${sc ? 'alt' : ''}" data-act="take:${i}">Prendi ${o.map(CARDS.mini).join('+')}${sc ? ' · 🧹 Scopa!' : se ? ' · 🪙 Settebello' : ''}</button>`;
+    }).join('');
   }
   if (v.phase === 'draw') return `<button class="btn" data-act="draw:deck">Pesca dal mazzo</button>${v.top ? `<button class="btn ghost" data-act="draw:discard">Raccogli lo scarto</button>` : ''}`;
   return `<button class="btn" data-act="meld" ${sel.length >= 3 ? '' : 'disabled'}>Cala${sel.length >= 3 ? ' ' + sel.length : ''}</button>
@@ -1218,27 +1501,32 @@ function actions(v) {
     <button class="btn ghost small" data-act="undo">Annulla</button><button class="btn ghost small" data-act="sort">${sortMode === 'suit' ? 'Per valore' : 'Per seme'}</button>
     <span class="hint">${sel.length ? 'Tocca una combinazione sul tavolo per attaccare' : 'Seleziona le carte'}</span>`;
 }
+const SCOPA_EXPL = {
+  Carte: ['🃏', 'chi ha preso più carte'], Denari: ['🪙', 'chi ha più carte di denari'], Settebello: ['7️⃣', 'chi ha il 7 di denari'],
+  Primiera: ['👑', 'la squadra migliore: un 7, 6 o asso per seme'], Scope: ['🧹', '1 punto per ogni scopa']
+};
 function overlay(v) {
   const isHost = role === 'host';
   const btnHost = isHost ? `<button class="btn ghost" data-act="tolobby">Cambia gioco</button>` : '';
   if (v.game === 'briscola' && v.phase === 'over') {
     const r = v.result, mine = v.teams ? v.seat % 2 : v.seat, w = r.win;
-    return `<div class="over"><div class="sheet"><h2>${w < 0 ? 'Pareggio, 60 a 60' : w === mine ? 'Hai vinto!' : (v.teams ? 'Hanno vinto loro' : esc(v.names[w]) + ' vince')}</h2>
+    return `<div class="over ${OVER_LATE ? 'late' : ''}"><div class="sheet"><h2>${w < 0 ? 'Pareggio, 60 a 60' : w === mine ? 'Hai vinto!' : (v.teams ? 'Hanno vinto loro' : esc(v.names[w]) + ' vince')}</h2>
       <table class="res"><tr><th>Punti</th>${r.pts.map((_, i) => `<th>${sideName(v, i)}</th>`).join('')}</tr><tr><td>Questa mano</td>${r.pts.map((p, i) => `<td class="${i === w ? 'w' : ''}">${p}</td>`).join('')}</tr><tr><td>Partite vinte</td>${v.wins.map(x => `<td>${x}</td>`).join('')}</tr></table>
+      <p class="note">Valori: Asso 11 · Tre 10 · Re 4 · Cavallo 3 · Fante 2 · le altre 0. In tutto 120 punti: vince chi ne fa più di 60.</p>
       <div class="cta"><button class="btn" data-act="next">Rivincita</button>${btnHost}</div></div></div>`;
   }
   if (v.game === 'scopa' && v.roundRes && ['round', 'over'].includes(v.phase)) {
     const r = v.roundRes, sides = v.totals.map((_, i) => i);
     const head = v.phase === 'over' ? (v.winner === (v.teams ? v.seat % 2 : v.seat) ? 'Hai vinto la partita!' : sideName(v, v.winner) + ' vince la partita') : 'Fine smazzata';
-    return `<div class="over"><div class="sheet"><h2>${head}</h2><table class="res"><tr><th></th>${sides.map(i => `<th>${sideName(v, i)}</th>`).join('')}</tr>
-      ${r.rows.map(row => `<tr><td>${row.name}</td>${row.vals.map((x, i) => `<td class="${row.w === i ? 'w' : ''}">${x}</td>`).join('')}</tr>`).join('')}
+    return `<div class="over ${OVER_LATE ? 'late' : ''}"><div class="sheet"><h2>${head}</h2><table class="res"><tr><th></th>${sides.map(i => `<th>${sideName(v, i)}</th>`).join('')}</tr>
+      ${r.rows.map((row, j) => { const e = SCOPA_EXPL[row.name] || ['', '']; return `<tr class="in" style="--d:${j * .35 + (OVER_LATE ? 1.6 : 0)}s"><td><b>${e[0]} ${row.name}</b><small>${e[1]}</small></td>${row.vals.map((x, i) => `<td class="${row.w === i ? 'w' : ''}">${x}${row.w === i ? ' <i>+1</i>' : ''}</td>`).join('')}</tr>`; }).join('')}
       <tr class="sum"><td>Punti mano</td>${r.pts.map(p => `<td>${p}</td>`).join('')}</tr><tr class="sum"><td>Totale</td>${v.totals.map(p => `<td>${p}</td>`).join('')}</tr></table>
       <div class="cta">${v.phase === 'over' ? '<button class="btn" data-act="rematch">Nuova partita</button>' : '<button class="btn" data-act="next">Prossima smazzata</button>'}${btnHost}</div></div></div>`;
   }
   if (v.game === 'scala40' && ['round', 'over'].includes(v.phase)) {
     const r = v.roundRes;
     const head = v.phase === 'over' ? (v.winner === v.seat ? 'Hai vinto la partita!' : esc(v.names[v.winner]) + ' vince la partita') : r.closer == null ? 'Smazzata annullata' : (r.closer === v.seat ? 'Hai chiuso!' : esc(v.names[r.closer]) + ' ha chiuso');
-    return `<div class="over"><div class="sheet"><h2>${head}</h2><table class="res"><tr><th>Giocatore</th><th>Penalità</th><th>Totale</th></tr>
+    return `<div class="over ${OVER_LATE ? 'late' : ''}"><div class="sheet"><h2>${head}</h2><table class="res"><tr><th>Giocatore</th><th>Penalità</th><th>Totale</th></tr>
       ${r.rows.map(x => `<tr class="${v.out[x.seat] ? 'outrow' : ''}"><td>${nm(v, x.seat)}</td><td>${x.pen ? '+' + x.pen : '—'}</td><td>${x.tot}${v.out[x.seat] ? ' · fuori' : ''}</td></tr>`).join('')}</table>
       <p class="note">Chi non ha aperto prende 100. A 101 si è eliminati.</p>
       <div class="cta">${v.phase === 'over' ? '<button class="btn" data-act="rematch">Nuova partita</button>' : '<button class="btn" data-act="next">Prossima smazzata</button>'}${btnHost}</div></div></div>`;
@@ -1290,6 +1578,7 @@ document.addEventListener('click', e => {
     case 'pasteoffer': { const c = ($('#pasteIn') || {}).value || ''; if (c.trim()) gotOffer(c.trim()); break; }
     case 'scanpaste': { const c = ($('#pasteIn') || {}).value || '', cb = SCAN_CB; if (c.trim() && cb) { closeModal(); cb(c.trim()); } break; }
     case 'leave': leave(); break;
+    case 'mute': FX.setMuted(!FX.isMuted()); render(); break;
     case 'exit': modal(`<h3>Lasciare il tavolo?</h3><p class="note">${role === 'host' ? 'La partita finisce per tutti.' : 'Al tuo posto giocherà un bot.'}</p><div class="cta"><button class="btn red" data-act="leave">Esci</button><button class="btn ghost" data-act="close">Resta</button></div>`); break;
     case 'tolobby': backToLobby(); break;
     case 'play': if (sel[0]) { act({ t: 'play', card: sel[0] }); sel = []; } break;
@@ -1305,7 +1594,7 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('input', e => { if (e.target.id === 'nameIn') { ME.name = e.target.value.trim().slice(0, 16); store.set('name', ME.name); } });
-window.TV = { H, GU, get VIEW() { return VIEW; }, act, startGame, setGame };
+window.TV = { H, GU, get VIEW() { return VIEW; }, act, startGame, setGame, hostUpdate };
 render();
 }
 </script>
